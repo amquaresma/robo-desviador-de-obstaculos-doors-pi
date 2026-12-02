@@ -21,7 +21,7 @@
   <main>
     <section class="hero">
       <h1>Robô autônomo que <span>desvia de obstáculos</span> sem parar</h1>
-      <p>Três sensores ultrassônicos, um ESP32 e uma lógica geométrica de desvio. Projeto Integrador de Engenharia da Computação do Centro Universitário SENAC, 2026.</p>
+      <p>Três sensores ultrassônicos, um ESP32 e uma máquina de estados que decide o desvio. Projeto Integrador de Engenharia da Computação do Centro Universitário SENAC, 2026.</p>
       <a class="botao" href="dashboard.html">Ver o robô ao vivo</a>
     </section>
 
@@ -29,9 +29,9 @@
       <h2>O desafio</h2>
       <p>Percorrer sozinho uma pista com obstáculos, no menor tempo possível, sem controle manual e sem bater nas barreiras.</p>
       <div class="grade">
-        <div class="cartao"><h3>Ler</h3><p>Três HC-SR04, a 0° e ±20°, medem a distância cerca de 22 vezes por segundo cada.</p></div>
-        <div class="cartao"><h3>Decidir</h3><p>O ESP32 calcula o ângulo de desvio e o raio da curva para passar antes de chegar ao obstáculo.</p></div>
-        <div class="cartao"><h3>Desviar</h3><p>A ponte H ajusta a velocidade de cada roda; se precisar, o robô gira no próprio eixo.</p></div>
+        <div class="cartao"><h3>Ler</h3><p>Três HC-SR04, um reto e dois a 45°, medem a frente e as laterais o tempo todo.</p></div>
+        <div class="cartao"><h3>Decidir</h3><p>O ESP32 escolhe o lado mais livre, freia aos poucos e evita voltar na contramão.</p></div>
+        <div class="cartao"><h3>Desviar</h3><p>A ponte H usa PWM diferente em cada roda para curvar; se travar, o robô dá ré e segue.</p></div>
       </div>
     </section>
 
@@ -48,7 +48,7 @@
     <section class="secao" id="software">
       <h2>Software</h2>
       <div class="grade">
-        <div class="cartao"><h3>Firmware C++</h3><p>Leitura por interrupção, filtro de ruído e máquina de estados.</p></div>
+        <div class="cartao"><h3>Firmware C++</h3><p>Leitura dos sensores, máquina de estados e telemetria por Wi-Fi.</p></div>
         <div class="cartao"><h3>FastAPI</h3><p>Recebe a telemetria do robô e serve os dados ao painel.</p></div>
         <div class="cartao"><h3>Supabase</h3><p>Banco PostgreSQL com sessões, leituras e eventos.</p></div>
         <div class="cartao"><h3>Dashboard</h3><p>Sensores, motores e histórico de voltas em tempo real.</p></div>
