@@ -12,9 +12,28 @@ function setConexao(online) {
   chip.className = "chip " + (online ? "on" : "off");
 }
 
+// Nome legível de cada estado enviado pelo firmware
+const ESTADOS = {
+  INICIANDO: "Iniciando",
+  RETO: "Reta livre",
+  CORREDOR: "Vão estreito",
+  CURVA_ESQ: "Desviando à esquerda",
+  CURVA_DIR: "Desviando à direita",
+  PROCURA_ESQ: "Procurando saída (esq.)",
+  PROCURA_DIR: "Procurando saída (dir.)",
+  RE_FRENTE: "Ré: obstáculo à frente",
+  RE_BUSCA: "Ré: sem saída",
+  DESTRAVA_RE: "Ré: destravando",
+  ESCAPE_RE: "Ré: escape",
+  TESTE_GIRO: "Teste de giro",
+};
+
+// O firmware considera 120 cm ou mais como caminho livre
+const ALCANCE_CM = 120;
+
 function setSensor(lado, cm) {
-  $("s-" + lado).textContent = cm >= 400 ? "livre" : Math.round(cm);
-  const pct = Math.max(0, Math.min(100, 100 - (cm / 200) * 100));
+  $("s-" + lado).textContent = cm >= ALCANCE_CM ? "livre" : Math.round(cm);
+  const pct = Math.max(0, Math.min(100, 100 - (cm / ALCANCE_CM) * 100));
   $("b-" + lado).style.width = pct + "%";
 }
 
@@ -35,7 +54,7 @@ async function atualizaAoVivo() {
     const t = await r.json();
 
     setConexao(t.age_s < LIMITE_ONLINE_S);
-    $("estado").textContent = t.robot_state ?? "—";
+    $("estado").textContent = ESTADOS[t.robot_state] ?? t.robot_state ?? "—";
     $("idade").textContent = `${t.age_s.toFixed(1)} s atrás`;
 
     setSensor("esq", t.sensor_left);

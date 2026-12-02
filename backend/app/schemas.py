@@ -2,9 +2,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+# Estados enviados pelo firmware (doors_navegacao.ino)
 Estado = Literal[
-    "INICIANDO", "ANDANDO", "CURVA_ESQ", "CURVA_DIR",
-    "PIVO_ESQ", "PIVO_DIR", "ESTACIONADO",
+    "INICIANDO", "RETO", "CORREDOR", "CURVA_ESQ", "CURVA_DIR",
+    "PROCURA_ESQ", "PROCURA_DIR", "RE_FRENTE", "RE_BUSCA",
+    "DESTRAVA_RE", "ESCAPE_RE", "TESTE_GIRO",
 ]
 
 

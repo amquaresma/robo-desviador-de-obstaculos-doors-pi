@@ -1,6 +1,6 @@
 # DOORS · Robô desviador de obstáculos
 
-Veículo autônomo que percorre uma pista com obstáculos sem controle manual, usando um ESP32, uma ponte H TB6612FNG e três sensores ultrassônicos HC-SR04. O robô calcula o desvio por geometria e controla os dois motores sem parar; a telemetria vai por Wi-Fi para uma API FastAPI, um banco Supabase e um dashboard web.
+Veículo autônomo que percorre uma pista com obstáculos sem controle manual, usando um ESP32, uma ponte H TB6612FNG e três sensores ultrassônicos HC-SR04. O robô desvia fazendo curva pela diferença de velocidade das rodas (PWM diferencial); a telemetria vai por Wi-Fi para uma API FastAPI, um banco Supabase e um dashboard web.
 
 Projeto Integrador · Engenharia da Computação · Centro Universitário SENAC · 2026.
 
@@ -14,13 +14,13 @@ ESP32 ──Wi-Fi (JSON)──▶ FastAPI ──▶ Supabase (PostgreSQL)
                Dashboard web     Análise em Python    Landing page
 ```
 
-1. Os 3 sensores (centro a 0°, laterais a ±20°) são lidos por interrupção, sem travar o loop.
-2. Cada leitura vira um ponto no plano do carrinho: `x = d·cos θ`, `y = d·sen θ`.
-3. O firmware calcula o ângulo de desvio `φ = arctan(W / frente)` e a curvatura `κ = φ / (frente − 8 cm)`.
-4. As rodas recebem `v_esq = v·(1 − κ·B/2)` e `v_dir = v·(1 + κ·B/2)`. Se a curva for fechada demais, o robô gira no próprio eixo.
-5. O robô só para se os três sensores lerem menos de 5 cm ao mesmo tempo.
+1. O loop lê os 3 sensores (centro a 0°, laterais a 45°), decide e comanda os motores, várias vezes por segundo.
+2. **Caminho livre:** anda reto e se centraliza entre as paredes; num vão estreito, segue reto pelo meio.
+3. **Obstáculo à frente:** freia aos poucos a partir de 90 cm e, a 58 cm, curva para o lado mais livre acelerando uma roda e desacelerando a outra.
+4. **Muito perto:** gira no lugar até a frente abrir, nunca mais que 75° para cada lado, para não voltar na contramão.
+5. **Preso:** se o motor está ligado e as leituras não mudam, dá ré (cada vez maior) e tenta o outro lado.
 
-A navegação roda inteira no ESP32. Wi-Fi, API e dashboard são opcionais: se a rede cair, o robô continua andando.
+A navegação roda inteira no ESP32. Wi-Fi, API e dashboard são opcionais: a telemetria roda em outro núcleo e, se a rede cair, o robô continua andando.
 
 ## Estrutura
 
@@ -52,7 +52,7 @@ A navegação roda inteira no ESP32. Wi-Fi, API e dashboard são opcionais: se a
 2. Abra `firmware/doors_navegacao/doors_navegacao.ino`.
 3. Escolha a placa **ESP32 Dev Module** e a porta COM.
 4. Grave com a bateria **desligada** e depois ligue a bateria para os sensores e motores funcionarem.
-5. Abra o Monitor Serial em 115200 para ver distâncias, ângulo, raio da curva e estado.
+5. Abra o Monitor Serial em 115200 para ver distâncias, estado, PWM e ângulo estimado.
 
 Detalhes de pinos, testes e calibração em [`firmware/README.md`](firmware/README.md).
 
@@ -60,9 +60,10 @@ Detalhes de pinos, testes e calibração em [`firmware/README.md`](firmware/READ
 
 - [x] Planejamento, chassi e montagem elétrica
 - [x] Firmware de navegação com 3 sensores
-- [ ] Calibração na pista
-- [ ] Wi-Fi e telemetria
-- [ ] API, banco e dashboard publicados
+- [x] Calibração na pista (ensaio em 28/11)
+- [x] Telemetria Wi-Fi no firmware
+- [x] API, banco e dashboard
+- [ ] Giroscópio (MPU6050) e sensor a laser (VL53L0X): melhorias futuras
 
 ## Equipe
 

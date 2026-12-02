@@ -15,6 +15,13 @@ uvicorn app.main:app --reload
 
 Documentação interativa em http://localhost:8000/docs.
 
+Sem o robô ligado, dá para testar a API e o dashboard com dados simulados:
+
+```bash
+python backend/scripts/simular_robo.py                 # API local
+python backend/scripts/simular_robo.py https://...     # API publicada
+```
+
 **Nunca envie o `.env` para o GitHub.** Ele já está no `.gitignore`.
 
 ## Rotas

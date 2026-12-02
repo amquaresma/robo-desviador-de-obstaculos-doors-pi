@@ -1,531 +1,634 @@
 /*
-  DOORS - Veiculo autonomo desviador de obstaculos
-  ESP32 WROOM-32 | TB6612FNG | 2x N20 6V | 3x HC-SR04
-  ESP32 Arduino Core 3.x | Serial 115200
+  PROJETO SENAC - DOORS
+  Firmware de navegacao do robo desviador de obstaculos
+
+  ESP32 WROOM-32 + ponte H TB6612FNG + 3x HC-SR04
+  Sensores: esquerda a 45 graus, centro a 0, direita a 45 graus.
+
+  A navegacao roda no nucleo 1 (loop). A telemetria vai por Wi-Fi para a API
+  numa tarefa separada no nucleo 0: se a rede cair ou a API demorar,
+  o robo continua andando normalmente.
+
+  Para a telemetria: copie segredos.exemplo.h para segredos.h e preencha.
 */
 
-// ---------------------------------------------------------------------------
-// Pinos
-// ---------------------------------------------------------------------------
+#include <Arduino.h>
 
-#define AIN1 25
-#define AIN2 26
-#define PWMA 27
+// 0 = corrida
+// 1 = teste de giro: gira no lugar por 0,5 s e para (para calibrar GRAUS_POR_S)
+#define MODO_TESTE 0
 
-#define BIN1 32
-#define BIN2 33
-#define PWMB 14
+// 1 = envia telemetria por Wi-Fi para a API (precisa do segredos.h)
+#define USAR_WIFI 1
 
-#define STBY 13
-#define BOTAO_BOOT 0
+// 1 = log pelo Bluetooth (DOORS-ROBO). Wi-Fi e Bluetooth juntos nao cabem no
+// esquema padrao: use Tools > Partition Scheme > "Huge APP" na Arduino IDE.
+#define USAR_BLUETOOTH 0
 
-#define TRIG_C 18
-#define ECHO_C 19
-#define TRIG_E 21
-#define ECHO_E 22
-#define TRIG_D 23
-#define ECHO_D 34
+#if USAR_BLUETOOTH
+#include "BluetoothSerial.h"
+BluetoothSerial SerialBT;
+#endif
 
-// ---------------------------------------------------------------------------
-// Geometria do carrinho (medir no robo real)
-// ---------------------------------------------------------------------------
+#if USAR_WIFI
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include "segredos.h"
+#endif
 
-const float ANG_LATERAL_GRAUS = 20.0;  // inclinacao dos sensores laterais
-const float BITOLA_CM         = 15.0;  // distancia entre o centro das duas rodas
-const float MEIA_LARGURA_CM   = 9.0;   // metade da largura total do carrinho
-const float FOLGA_CM          = 6.0;   // margem extra para nao raspar
+// PWM de 8 bits: mais veloz em retas, corredores e curvas, mantendo controle.
+const int PWM_RETA = 255;
+const int PWM_DENTRO = 195;     // curva mais rapida sem perder o controle
+const int PWM_MIN = 175;        // piso alto para manter velocidade
+const int PWM_GIRO = 235;       // giro firme para sair de cantos/obstaculos
+const int PWM_RE = 200;         // recuo rapido para descolar
+const int PWM_SEM_ECO = 230;    // marcha rapida quando falta eco frontal
 
-// ---------------------------------------------------------------------------
-// Calibracao dos motores
-// ---------------------------------------------------------------------------
+const int STBY = 13;
 
-const bool INVERTE_ESQ = false;
-const bool INVERTE_DIR = false;
+// Distancias em centimetros.
+const float D_FREIO = 90;      // freio gradual sem matar o embalo
+const float D_DESVIO = 58;     // inicia contorno
+const float D_SAIDA = 66;      // frente livre para encerrar desvio
+const float D_ACHOU = 46;      // frente minima considerada saida durante procura
+const float D_GIRO = 29;       // perto: gira no lugar
+const float D_RE = 18;         // colado a frente: da re
+const float D_LATERAL = 24;    // ajusta quando ha parede/obstaculo proximo na lateral
+const float D_PASSAGEM = 28;   // espaco lateral minimo para considerar saida valida
+const float D_COLADO = 11;     // muito colado na lateral
+const float D_CORREDOR = 14;
+const float D_FRENTE_CORREDOR = 30;  // vao estreito: segue reto enquanto a frente tiver isso livre
+const float D_LONGE = 120;
+const float MARGEM_TROCA = 12;
+const float SOBE_SEM_ECO = 2;  // subida lenta para evitar falso caminho livre
 
-const int V_MAX    = 180;
-const int V_CURVA  = 140;
-const int V_PIVO   = 150;
-const int V_MINIMO = 85;
+// Tempos em milissegundos.
+const unsigned long T_CURVA = 290;
+const unsigned long T_RE = 170;
 
-const float FATOR_ESQ = 1.00;
-const float FATOR_DIR = 1.00;
+// Destravamento quando o robo fica preso/encostado em obstaculo.
+const unsigned long T_TRAVADO = 650;
+const unsigned long T_RE_TRAVADO = 340;
+const float VARIA_MIN = 2.5f;
 
-// ---------------------------------------------------------------------------
-// Parametros do desvio
-// ---------------------------------------------------------------------------
+// Escape: muito tempo sem conseguir andar (preso girando/dando re): re longa
+// e gira de volta para o sentido da pista.
+const unsigned long T_SEM_PROGRESSO = 3500;
+const unsigned long T_RE_ESCAPE = 600;
 
-const float D_ANTECIPA    = 120;   // cm: comeca a planejar o desvio
-const float D_SEGURANCA   = 8;     // cm: a curva precisa terminar antes disso
-const float S_MINIMO      = 5;     // cm: menor trecho considerado para girar
-const float W_PASSAGEM    = 30;    // cm: deslocamento lateral para contornar o obstaculo
-const float D_SEM_LEITURA = 40;    // cm: valor usado quando um sensor falha
-const float HISTERESE     = 15;
-const float TROCA_LADO    = 30;
+// Limite de rumo mais curto para evitar virar na contramao.
+const float GRAUS_POR_S = 420;   // giro no lugar com PWM_GIRO: graus do MODO_TESTE 1 x 2
+const float RUMO_MAX = 75;
+const float ALINHADO = 10;
+const unsigned long T_ALINHADO = 400;
+const float DESCONTO_RUMO = 25;  // mais lento: o limite de giro "esquece" menos rapido
+const float RUMO_PREFERE = 40;   // ja virou isso para um lado: procura comeca pelo outro (curva em S)
 
-const float Y_TETO_CM   = 30;      // lateral acima disso nao influencia a centralizacao
-const float K_CENTRO    = 0.0005;  // 1/cm^2: forca de centralizacao entre as barreiras
-const float KAPPA_CURVA = 0.02;    // 1/cm: acima disso o estado vira CURVA
+struct Motor {
+  int in1;
+  int in2;
+  int pwm;
+  float ajuste;
+  int aplicado;
+};
 
-// ---------------------------------------------------------------------------
-// Estacionamento: motores so param com os 3 sensores abaixo de 5 cm
-// ---------------------------------------------------------------------------
+Motor esq = {25, 26, 27, 1.0f, 256};
+Motor dir = {32, 33, 14, 1.0f, 256};
 
-const float DIST_ESTACIONAR_CM = 5.0;
-const unsigned long CONFIRMA_CERCADO_MS = 500;
-
-const float DIST_SEM_OBSTACULO_CM = 200.0;
-const unsigned long TEMPO_SEM_OBSTACULO_MS = 6000;
-const bool ATIVA_REGRA_6S = false;
-
-const unsigned long ATRASO_PARTIDA_MS = 2000;
-
-// ---------------------------------------------------------------------------
-// Sensores ultrassonicos
-// Leitura por interrupcao: o loop nunca espera o eco.
-// Eco que sobe e nao volta a tempo = caminho livre.
-// Eco que nem sobe = falha de ligacao do sensor.
-// Quedas que duram menos que GLITCH_US sao ruido dos motores e sao ignoradas.
-// Cada distancia e a mediana das 3 ultimas leituras do sensor.
-// ---------------------------------------------------------------------------
-
-const unsigned long INTERVALO_TRIGGER_MS = 20;
-const unsigned long GLITCH_US = 40;
-const unsigned long ECO_MIN_US = 120;
-const unsigned long ECO_MAX_US = 23500;
-const float DIST_MAX = 400.0;
-const uint8_t FALHAS_PARA_INVALIDO = 6;
-
-struct Sonar {
-  const char* nome;
+struct Sensor {
   int trig;
   int echo;
-  volatile uint32_t tSubida;
-  volatile uint32_t tQueda;
-  volatile bool subiu;
-  volatile bool caiu;
-  volatile bool pronto;
-  bool medido;
-  float hist[3];
-  uint8_t ih;
   float cm;
-  bool valido;
-  uint8_t falhas;
+  byte semEco;
 };
 
-Sonar sC = {"C", TRIG_C, ECHO_C, 0, 0, false, false, false, true, {DIST_MAX, DIST_MAX, DIST_MAX}, 0, DIST_MAX, true, 0};
-Sonar sE = {"E", TRIG_E, ECHO_E, 0, 0, false, false, false, true, {DIST_MAX, DIST_MAX, DIST_MAX}, 0, DIST_MAX, true, 0};
-Sonar sD = {"D", TRIG_D, ECHO_D, 0, 0, false, false, false, true, {DIST_MAX, DIST_MAX, DIST_MAX}, 0, DIST_MAX, true, 0};
-Sonar* sonares[3] = {&sE, &sC, &sD};
+Sensor esquerda = {21, 22, D_LONGE, 0};
+Sensor centro   = {18, 19, D_LONGE, 0};
+Sensor direita  = {23, 34, D_LONGE, 0};
 
-void IRAM_ATTR trataEco(Sonar* s) {
-  if (s->pronto) return;
+int lado = 0;                 // +1 esquerda, -1 direita, 0 sem lado escolhido
+bool desviando = false;
+unsigned long inicioDesvio = 0;
 
-  uint32_t t = micros();
+bool centroJaMedido = false;
+bool recuouPorProximidade = false;
+bool procurando = false;
+int ladoProcura = 0;
+byte trocas = 0;
 
-  if (digitalRead(s->echo)) {
-    if (!s->subiu) {
-      s->tSubida = t;
-      s->subiu = true;
-    }
-    s->caiu = false;
-  } else if (s->subiu) {
-    s->tQueda = t;
-    s->caiu = true;
+float rumo = 0;
+unsigned long tRumo = 0;
+unsigned long inicioAlinhado = 0;
+unsigned long ultimoAlinhado = 0;
+
+unsigned long tProgresso = 0;   // ultima vez que andou (reto, corredor ou curva)
+byte travas = 0;                // travamentos seguidos
+unsigned long tUltimaTrava = 0;
+int ladoTrava = 0;
+
+void acionar(Motor &m, int velocidade);
+void ler(Sensor &s);
+void comandar(int e, int d, const char* acao, unsigned long duracao = 0);
+
+// =====================================
+// TELEMETRIA (Wi-Fi -> API)
+// =====================================
+
+const unsigned long T_TELEMETRIA = 300;   // intervalo entre envios (ms)
+
+struct Amostra {
+  float esquerda;
+  float centro;
+  float direita;
+  int pwmE;
+  int pwmD;
+  char estado[16];
+};
+
+#if USAR_WIFI
+
+QueueHandle_t filaTelemetria;
+
+// POST simples; devolve o codigo HTTP (negativo = falha de rede)
+int postar(HTTPClient &http, WiFiClient &cliente, const char* rota,
+           const char* corpo, String* resposta) {
+  String url = String(API_URL) + rota;
+  if (!http.begin(cliente, url)) return -1;
+  http.addHeader("Content-Type", "application/json");
+  http.setTimeout(2000);
+
+  int codigo = http.POST((uint8_t*)corpo, strlen(corpo));
+  if (resposta && codigo > 0) *resposta = http.getString();
+  http.end();
+  return codigo;
+}
+
+// Abre uma sessao na API e devolve o id (0 = sem sessao).
+long abrirSessao(HTTPClient &http, WiFiClient &cliente) {
+  char corpo[120];
+  snprintf(corpo, sizeof(corpo),
+           "{\"robot_id\":\"%s\",\"test_type\":\"pista_completa\",\"description\":\"corrida\"}",
+           ROBO_ID);
+
+  String resposta;
+  if (postar(http, cliente, "/sessions", corpo, &resposta) != 201) return 0;
+
+  int i = resposta.indexOf("\"id\":");
+  if (i < 0) return 0;
+  return resposta.substring(i + 5).toInt();
+}
+
+// Roda no nucleo 0: conecta no Wi-Fi e envia a amostra mais recente.
+void tarefaTelemetria(void*) {
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_SENHA);
+
+  bool https = strncmp(API_URL, "https", 5) == 0;
+  WiFiClient clienteHttp;
+  WiFiClientSecure clienteHttps;
+  clienteHttps.setInsecure();   // aceita o certificado da API sem conferir
+  WiFiClient &cliente = https ? (WiFiClient &)clienteHttps : clienteHttp;
+
+  HTTPClient http;
+  long sessao = 0;
+  Amostra a;
+
+  for (;;) {
+    if (xQueueReceive(filaTelemetria, &a, portMAX_DELAY) != pdTRUE) continue;
+    if (WiFi.status() != WL_CONNECTED) continue;
+
+    if (sessao == 0) sessao = abrirSessao(http, cliente);
+
+    char sessaoTxt[12];
+    if (sessao > 0) snprintf(sessaoTxt, sizeof(sessaoTxt), "%ld", sessao);
+    else strcpy(sessaoTxt, "null");
+
+    char corpo[256];
+    snprintf(corpo, sizeof(corpo),
+             "{\"robot_id\":\"%s\",\"session_id\":%s,"
+             "\"sensor_left\":%.1f,\"sensor_center\":%.1f,\"sensor_right\":%.1f,"
+             "\"motor_left_pwm\":%d,\"motor_right_pwm\":%d,\"state\":\"%s\"}",
+             ROBO_ID, sessaoTxt, a.esquerda, a.centro, a.direita,
+             a.pwmE, a.pwmD, a.estado);
+
+    postar(http, cliente, "/telemetry", corpo, nullptr);
   }
 }
 
-void IRAM_ATTR isrC() { trataEco(&sC); }
-void IRAM_ATTR isrE() { trataEco(&sE); }
-void IRAM_ATTR isrD() { trataEco(&sD); }
-
-float mediana3(float a, float b, float c) {
-  if (a > b) { float t = a; a = b; b = t; }
-  if (b > c) { float t = b; b = c; c = t; }
-  if (a > b) { float t = a; a = b; b = t; }
-  return b;
+void iniciarTelemetria() {
+  // Fila de 1 posicao: sempre guarda so a amostra mais recente.
+  filaTelemetria = xQueueCreate(1, sizeof(Amostra));
+  xTaskCreatePinnedToCore(tarefaTelemetria, "telemetria", 8192, nullptr, 1, nullptr, 0);
 }
 
-void registra(Sonar* s, float cm) {
-  s->hist[s->ih] = cm;
-  s->ih = (s->ih + 1) % 3;
-  s->cm = mediana3(s->hist[0], s->hist[1], s->hist[2]);
-  s->valido = true;
-  s->falhas = 0;
+#endif
+
+// Chamado a cada comando de motor; envia no maximo a cada T_TELEMETRIA.
+void publicarTelemetria(const char* acao, int pwmE, int pwmD) {
+#if USAR_WIFI
+  static unsigned long ultimo = 0;
+  if (millis() - ultimo < T_TELEMETRIA) return;
+  ultimo = millis();
+
+  Amostra a;
+  a.esquerda = esquerda.cm;
+  a.centro = centro.cm;
+  a.direita = direita.cm;
+  a.pwmE = pwmE;
+  a.pwmD = pwmD;
+
+  // "CURVA ESQ" -> "CURVA_ESQ" (formato do contrato da telemetria)
+  strncpy(a.estado, acao, sizeof(a.estado) - 1);
+  a.estado[sizeof(a.estado) - 1] = '\0';
+  for (char* c = a.estado; *c; ++c) {
+    if (*c == ' ') *c = '_';
+  }
+
+  xQueueOverwrite(filaTelemetria, &a);
+#else
+  (void)acao;
+  (void)pwmE;
+  (void)pwmD;
+#endif
 }
 
-void processaLeituras() {
-  for (Sonar* s : sonares) {
-    if (s->medido) continue;
+void acionar(Motor &m, int velocidade) {
+  int pwm = constrain(int(velocidade * m.ajuste), -255, 255);
+  if (pwm == m.aplicado) return;
 
-    noInterrupts();
-    bool caiu = s->caiu;
-    uint32_t tSubida = s->tSubida;
-    uint32_t tQueda = s->tQueda;
-    interrupts();
+  ledcWrite(m.pwm, 0);
+  digitalWrite(m.in1, pwm >= 0 ? HIGH : LOW);
+  digitalWrite(m.in2, pwm <= 0 ? HIGH : LOW);
+  ledcWrite(m.pwm, pwm == 0 ? 255 : abs(pwm));
+  m.aplicado = pwm;
+}
 
-    // Queda confirmada: o sinal ficou baixo por mais que GLITCH_US
-    if (caiu && micros() - tQueda >= GLITCH_US && digitalRead(s->echo) == LOW) {
-      s->pronto = true;
-      s->medido = true;
+void parar() {
+  acionar(esq, 0);
+  acionar(dir, 0);
+}
 
-      uint32_t duracao = tQueda - tSubida;
-      if (duracao < ECO_MIN_US) continue;
+void atualizarRumo() {
+  unsigned long agora = millis();
+  float dt = (agora - tRumo) / 1000.0f;
+  tRumo = agora;
+  if (dt <= 0.0f || dt > 0.5f) return;
 
-      registra(s, (duracao >= ECO_MAX_US) ? DIST_MAX : duracao / 58.0);
-    }
+  int e = (esq.aplicado == 256) ? 0 : esq.aplicado;
+  int d = (dir.aplicado == 256) ? 0 : dir.aplicado;
+
+  rumo += GRAUS_POR_S * (d - e) / (2.0f * PWM_GIRO) * dt;
+  rumo = constrain(rumo, -180.0f, 180.0f);
+
+  if (e >= 0 && d >= 0 && e + d > 0) {
+    float desconto = DESCONTO_RUMO * dt;
+    if (fabsf(rumo) <= desconto) rumo = 0;
+    else rumo -= (rumo > 0) ? desconto : -desconto;
   }
 }
 
-void fechaCiclo(Sonar* s) {
-  if (s->medido) return;
+int pwmMarcha() {
+  int base = (centroJaMedido && centro.semEco < 2) ? PWM_RETA : PWM_SEM_ECO;
 
-  // Modulo ainda ocupado com o eco anterior: mantem a ultima leitura
-  if (!s->subiu && digitalRead(s->echo) == HIGH) return;
+  float refLateral = min(esquerda.cm, direita.cm) * 1.25f;
+  float refDistancia = min(centro.cm, refLateral);
+  float folga = (refDistancia - D_GIRO) / (D_FREIO - D_GIRO);
+  folga = constrain(folga, 0.0f, 1.0f);
 
-  if (s->subiu) {
-    registra(s, DIST_MAX);
-  } else if (++s->falhas >= FALHAS_PARA_INVALIDO) {
-    s->valido = false;
-  }
+  return PWM_MIN + int((base - PWM_MIN) * folga);
 }
 
-void dispara(Sonar* s) {
-  fechaCiclo(s);
+void comandar(int e, int d, const char* acao, unsigned long duracao) {
+  atualizarRumo();
+  acionar(esq, e);
+  acionar(dir, d);
 
-  noInterrupts();
-  s->subiu = false;
-  s->caiu = false;
-  s->pronto = false;
-  interrupts();
-  s->medido = false;
+  int pwmE = esq.aplicado;
+  int pwmD = dir.aplicado;
 
-  digitalWrite(s->trig, HIGH);
+  if (duracao > 0) {
+    delay(duracao);
+    atualizarRumo();
+    parar();
+  }
+
+  char linha[128];
+  snprintf(linha, sizeof(linha),
+           "E %5.1f | C %5.1f | D %5.1f | %-12s | PWM %+4d %+4d | R %+4.0f\n",
+           esquerda.cm, centro.cm, direita.cm, acao, pwmE, pwmD, rumo);
+
+  Serial.print(linha);
+#if USAR_BLUETOOTH
+  if (SerialBT.hasClient()) SerialBT.print(linha);
+#endif
+
+  publicarTelemetria(acao, pwmE, pwmD);
+}
+
+void ler(Sensor &s) {
+  digitalWrite(s.trig, LOW);
+  delayMicroseconds(3);
+  digitalWrite(s.trig, HIGH);
   delayMicroseconds(10);
-  digitalWrite(s->trig, LOW);
-}
+  digitalWrite(s.trig, LOW);
 
-uint8_t vez = 0;
-unsigned long ultimoTrigger = 0;
+  unsigned long timeout = (&s == &centro) ? 13000UL : 6000UL;
+  unsigned long pulso = pulseIn(s.echo, HIGH, timeout);
+  delay(4);
 
-void atualizaSensores() {
-  processaLeituras();
-
-  if (millis() - ultimoTrigger >= INTERVALO_TRIGGER_MS) {
-    ultimoTrigger = millis();
-    dispara(sonares[vez]);
-    vez = (vez + 1) % 3;
-  }
-}
-
-float distancia(const Sonar& s) {
-  return s.valido ? s.cm : D_SEM_LEITURA;
-}
-
-// ---------------------------------------------------------------------------
-// Motores
-// Velocidade de -255 (re) a 255 (frente).
-// ---------------------------------------------------------------------------
-
-int pwmEsq = 0;
-int pwmDir = 0;
-
-void motor(int in1, int in2, int pwm, int v, bool inverte, float fator) {
-  if (inverte) v = -v;
-
-  int a = abs(v) * fator;
-  if (a < 40) {
-    a = 0;
-  } else if (a < V_MINIMO) {
-    a = V_MINIMO;
-  }
-  a = constrain(a, 0, 255);
-
-  digitalWrite(in1, v > 0 ? HIGH : LOW);
-  digitalWrite(in2, v < 0 ? HIGH : LOW);
-  ledcWrite(pwm, a);
-}
-
-void rodas(int vEsq, int vDir) {
-  pwmEsq = vEsq;
-  pwmDir = vDir;
-  motor(AIN1, AIN2, PWMA, vEsq, INVERTE_ESQ, FATOR_ESQ);
-  motor(BIN1, BIN2, PWMB, vDir, INVERTE_DIR, FATOR_DIR);
-}
-
-void desligaMotores() {
-  rodas(0, 0);
-  digitalWrite(STBY, LOW);
-}
-
-// ---------------------------------------------------------------------------
-// Estado e estacionamento
-// ---------------------------------------------------------------------------
-
-enum Estado { INICIANDO, ANDANDO, CURVA_ESQ, CURVA_DIR, PIVO_ESQ, PIVO_DIR, ESTACIONADO };
-
-const char* NOME_ESTADO[] = {
-  "INICIANDO", "ANDANDO", "CURVA_ESQ", "CURVA_DIR", "PIVO_ESQ", "PIVO_DIR", "ESTACIONADO"
-};
-
-Estado estado = INICIANDO;
-int lado = 0;
-
-unsigned long tPartida = 0;
-unsigned long tCercado = 0;
-unsigned long tSemObstaculo = 0;
-
-float frenteLog = 0;
-float anguloLog = 0;
-float raioLog = 0;
-
-void estaciona(const char* motivo) {
-  desligaMotores();
-  estado = ESTACIONADO;
-  Serial.print("ESTACIONADO: ");
-  Serial.println(motivo);
-  Serial.println("Aperte BOOT para recomecar");
-}
-
-bool verificaEstacionamento(unsigned long agora) {
-  bool cercado = sC.valido && sE.valido && sD.valido &&
-                 sC.cm < DIST_ESTACIONAR_CM &&
-                 sE.cm < DIST_ESTACIONAR_CM &&
-                 sD.cm < DIST_ESTACIONAR_CM;
-
-  if (cercado) {
-    if (tCercado == 0) tCercado = agora;
-    if (agora - tCercado >= CONFIRMA_CERCADO_MS) {
-      estaciona("cercado pelos 3 lados");
-      return true;
-    }
+  if (pulso != 0) {
+    s.cm = constrain(pulso * 0.01715f, 2.0f, D_LONGE);
+    s.semEco = 0;
+    if (&s == &centro) centroJaMedido = true;
   } else {
-    tCercado = 0;
-  }
-
-  bool frenteLivre = ATIVA_REGRA_6S && sC.valido && sC.cm >= DIST_SEM_OBSTACULO_CM;
-
-  if (frenteLivre) {
-    if (tSemObstaculo == 0) tSemObstaculo = agora;
-    if (agora - tSemObstaculo >= TEMPO_SEM_OBSTACULO_MS) {
-      estaciona("6 s sem obstaculo a frente");
-      return true;
+    if (s.semEco < 255) ++s.semEco;
+    if (s.semEco >= 3) {
+      if (&s == &centro) {
+        // Centro sem eco 3 vezes: nada na frente ate ~2 m (espaco aberto).
+        s.cm = D_LONGE;
+      } else {
+        // Lateral sem eco: pode ser parede lisa de lado; sobe aos poucos.
+        s.cm = min(s.cm + SOBE_SEM_ECO, D_LONGE);
+      }
     }
-  } else {
-    tSemObstaculo = 0;
+  }
+}
+
+void lerSensores() {
+  ler(esquerda);
+  ler(direita);
+  ler(centro);
+}
+
+int escolherLado() {
+  bool livreE = esquerda.cm >= D_PASSAGEM && direita.cm >= D_COLADO;
+  bool livreD = direita.cm >= D_PASSAGEM && esquerda.cm >= D_COLADO;
+
+  if (livreE && livreD) {
+    float diferenca = esquerda.cm - direita.cm;
+    if (lado != 0 && fabsf(diferenca) < MARGEM_TROCA) return lado;
+    return diferenca >= 0 ? 1 : -1;
   }
 
+  if (livreE) return 1;
+  if (livreD) return -1;
+  return 0;
+}
+
+bool travado() {
+  static float ref[3] = {0, 0, 0};
+  static unsigned long tRef = 0;
+
+  // So conta sensor com eco de verdade: sem eco a leitura sobe sozinha
+  // (SOBE_SEM_ECO) e parecia que o robo estava andando mesmo preso.
+  Sensor* sensores[3] = {&esquerda, &centro, &direita};
+  float agora[3] = {esquerda.cm, centro.cm, direita.cm};
+  bool mudou = false;
+  bool algumEco = false;
+  for (int i = 0; i < 3; i++) {
+    if (sensores[i]->semEco != 0) continue;
+    algumEco = true;
+    if (fabsf(agora[i] - ref[i]) > VARIA_MIN) mudou = true;
+  }
+  if (!algumEco) mudou = true;   // nenhum eco: nao da para saber, nao conta como preso
+
+  int e = (esq.aplicado == 256) ? 0 : esq.aplicado;
+  int d = (dir.aplicado == 256) ? 0 : dir.aplicado;
+  bool andando = (e != 0 || d != 0);
+
+  bool perto = (centro.cm < D_DESVIO) || (centro.semEco >= 2) ||
+               (esquerda.cm < D_LATERAL) || (direita.cm < D_LATERAL) ||
+               desviando || procurando;
+
+  if (mudou || !andando || !perto) {
+    for (int i = 0; i < 3; i++) ref[i] = agora[i];
+    tRef = millis();
+    return false;
+  }
+
+  if (millis() - tRef >= T_TRAVADO) {
+    tRef = millis();
+    return true;
+  }
   return false;
 }
 
-// ---------------------------------------------------------------------------
-// Navegacao geometrica
-//
-// 1. Cada leitura vira um ponto no plano do carrinho (x para frente,
-//    y para a esquerda): x = d.cos(theta), y = d.sin(theta).
-// 2. Distancia a frente = menor x entre os pontos que estao na faixa
-//    ocupada pelo corpo do carrinho (|y| < meia largura).
-// 3. Angulo de desvio necessario: phi = atan(W_PASSAGEM / frente).
-// 4. Curvatura para completar o desvio antes do obstaculo:
-//    kappa = phi / (frente - D_SEGURANCA). Raio da curva R = 1 / kappa.
-// 5. Cinematica diferencial: vEsq = v.(1 - kappa.B/2), vDir = v.(1 + kappa.B/2).
-//    Se kappa.B/2 >= 1 a roda de dentro inverte: giro no proprio eixo.
-// ---------------------------------------------------------------------------
+void procurarSaida(int preferido) {
+  if (!procurando) {
+    procurando = true;
+    trocas = 0;
+    if (preferido == 0) {
+      preferido = (lado != 0) ? lado : ((esquerda.cm >= direita.cm) ? 1 : -1);
+    }
+    // Ja virou bastante para esse lado: comeca pelo outro.
+    // (na curva em S a pista volta para o lado contrario; tambem evita contramao)
+    if (rumo * preferido >= RUMO_PREFERE) {
+      preferido = -preferido;
+    }
+    ladoProcura = preferido;
+  }
 
-const float SEN_LAT = sin(ANG_LATERAL_GRAUS * DEG_TO_RAD);
-const float COS_LAT = cos(ANG_LATERAL_GRAUS * DEG_TO_RAD);
-const float CORREDOR_CM = MEIA_LARGURA_CM + FOLGA_CM;
-const float KAPPA_PIVO = 2.0 / BITOLA_CM;
+  if (rumo * ladoProcura >= RUMO_MAX) {
+    if (trocas >= 1) {
+      procurando = false;
+      trocas = 0;
+      comandar(-PWM_RE, -PWM_RE, "RE BUSCA", T_RE);
+      return;
+    }
+    ladoProcura = -ladoProcura;
+    ++trocas;
+  }
 
-// Curvatura que afasta o carrinho de um ponto lateral dentro da folga
-float curvaturaLateral(float x, float y) {
-  if (y >= CORREDOR_CM) return 0;
-  float phi = atan2(CORREDOR_CM - y, x);
-  return phi / max(x - D_SEGURANCA, S_MINIMO);
+  lado = ladoProcura;
+  if (lado == 1) {
+    comandar(-PWM_GIRO, PWM_GIRO, "PROCURA ESQ");
+  } else {
+    comandar(PWM_GIRO, -PWM_GIRO, "PROCURA DIR");
+  }
 }
 
-void navega() {
-  unsigned long agora = millis();
+void decidir() {
+  // Muito tempo sem andar de verdade: re longa e gira de volta para a pista.
+  if (millis() - tProgresso > T_SEM_PROGRESSO) {
+    tProgresso = millis();
+    procurando = false;
+    desviando = false;
+    recuouPorProximidade = false;
+    comandar(-PWM_RE, -PWM_RE, "ESCAPE RE", T_RE_ESCAPE);
+    lerSensores();
+    procurarSaida(rumo > 0 ? -1 : 1);
+    return;
+  }
 
-  if (verificaEstacionamento(agora)) return;
+  if (centro.cm >= D_GIRO && centro.semEco == 0) {
+    recuouPorProximidade = false;
+  }
 
-  float c = distancia(sC);
-  float e = distancia(sE);
-  float d = distancia(sD);
+  if (((centro.semEco == 0 && centro.cm < D_RE) ||
+       (centro.semEco >= 2 && centro.cm < D_GIRO)) && !recuouPorProximidade) {
+    recuouPorProximidade = true;
+    int pref = escolherLado();
+    procurando = false;
+    comandar(-PWM_RE, -PWM_RE, "RE FRENTE", T_RE);
+    lerSensores();
+    procurarSaida(pref);
+    return;
+  }
 
-  // Pontos dos sensores laterais no plano do carrinho
-  float xE = e * COS_LAT;
-  float yE = e * SEN_LAT;
-  float xD = d * COS_LAT;
-  float yD = d * SEN_LAT;
+  if (travado()) {
+    // Travou de novo logo em seguida: re cada vez maior e troca o lado do giro.
+    if (millis() - tUltimaTrava < 4000) ++travas;
+    else travas = 1;
+    tUltimaTrava = millis();
 
-  // Obstaculo mais proximo na faixa ocupada pelo corpo do carrinho
-  float frente = c;
-  if (yE < MEIA_LARGURA_CM) frente = min(frente, xE);
-  if (yD < MEIA_LARGURA_CM) frente = min(frente, xD);
+    int novo;
+    if (travas == 1) novo = (lado != 0) ? -lado : (esquerda.cm >= direita.cm ? 1 : -1);
+    else novo = -ladoTrava;
+    ladoTrava = novo;
 
-  // Lado do desvio: o mais livre; so troca se o outro ficar bem melhor
-  if (frente < D_ANTECIPA) {
-    if (lado == 0) {
-      lado = (e >= d) ? 1 : -1;
-    } else if (lado > 0 && d > e + TROCA_LADO) {
-      lado = -1;
-    } else if (lado < 0 && e > d + TROCA_LADO) {
-      lado = 1;
+    procurando = false;
+    desviando = false;
+    recuouPorProximidade = false;
+    comandar(-PWM_RE, -PWM_RE, "DESTRAVA RE", T_RE_TRAVADO * min((int)travas, 3));
+    lerSensores();
+    procurarSaida(novo);
+    return;
+  }
+
+  if (procurando) {
+    // Exige espaco lateral minimo para nao encerrar a procura apontando contra o sentido.
+    bool achou = centro.cm >= D_ACHOU &&
+                 esquerda.cm >= D_COLADO + 2 &&
+                 direita.cm >= D_COLADO + 2 &&
+                 (esquerda.cm >= D_PASSAGEM || direita.cm >= D_PASSAGEM);
+    if (!achou) {
+      procurarSaida(0);
+      return;
     }
-  } else if (frente > D_ANTECIPA + HISTERESE) {
+    procurando = false;
+    desviando = true;
+    inicioDesvio = millis();
+  }
+
+  if (esquerda.cm < D_COLADO || direita.cm < D_COLADO) {
+    procurarSaida(esquerda.cm < D_COLADO ? -1 : 1);
+    return;
+  }
+
+  float limiteFrente = desviando ? D_SAIDA : D_DESVIO;
+  bool reta = (centro.cm >= limiteFrente) &&
+              (esquerda.cm >= D_LATERAL) &&
+              (direita.cm >= D_LATERAL);
+
+  int novoLado = escolherLado();
+  // Vao estreito (obstaculo de um lado, parede do outro): nao cabe curva,
+  // entao segue reto centralizado enquanto a frente estiver livre.
+  bool corredor = (centro.cm >= D_FRENTE_CORREDOR) &&
+                  (novoLado == 0) &&
+                  (esquerda.cm >= D_CORREDOR) &&
+                  (direita.cm >= D_CORREDOR);
+
+  if (reta || corredor) {
     lado = 0;
-  }
+    desviando = false;
 
-  // Curvatura total (1/cm), positiva para a esquerda
-  float kappa = 0;
-  float phi = 0;
-
-  if (lado != 0) {
-    phi = atan2(W_PASSAGEM, frente);
-    kappa = lado * phi / max(frente - D_SEGURANCA, S_MINIMO);
-  } else {
-    float yEc = min(yE, Y_TETO_CM);
-    float yDc = min(yD, Y_TETO_CM);
-    kappa = K_CENTRO * (yEc - yDc);
-  }
-
-  kappa -= curvaturaLateral(xE, yE);
-  kappa += curvaturaLateral(xD, yD);
-
-  // Velocidade linear cai conforme o obstaculo se aproxima
-  float u = (D_ANTECIPA - frente) / (D_ANTECIPA - D_SEGURANCA);
-  u = constrain(u, 0.0f, 1.0f);
-  float v = V_MAX - (V_MAX - V_CURVA) * u;
-
-  // Cinematica diferencial
-  int vEsq;
-  int vDir;
-
-  if (fabs(kappa) >= KAPPA_PIVO) {
-    int sentido = (kappa > 0) ? 1 : -1;
-    vEsq = -sentido * V_PIVO;
-    vDir =  sentido * V_PIVO;
-    estado = (sentido > 0) ? PIVO_ESQ : PIVO_DIR;
-  } else {
-    float fEsq = 1.0 - kappa * BITOLA_CM / 2.0;
-    float fDir = 1.0 + kappa * BITOLA_CM / 2.0;
-    float escala = V_MAX / (v * max(fabs(fEsq), fabs(fDir)));
-    if (escala > 1.0) escala = 1.0;
-
-    vEsq = v * fEsq * escala;
-    vDir = v * fDir * escala;
-
-    if (fabs(kappa) < KAPPA_CURVA) {
-      estado = ANDANDO;
-    } else {
-      estado = (kappa > 0) ? CURVA_ESQ : CURVA_DIR;
+    if (reta && fabsf(esquerda.cm - direita.cm) < ALINHADO) {
+      if (millis() - ultimoAlinhado > 300) inicioAlinhado = millis();
+      ultimoAlinhado = millis();
+      if (millis() - inicioAlinhado >= T_ALINHADO) rumo = 0;
     }
+
+    int pwmBase = pwmMarcha();
+    int pwmE = pwmBase;
+    int pwmD = pwmBase;
+
+    float pertoE = max(0.0f, D_LATERAL - esquerda.cm);
+    float pertoD = max(0.0f, D_LATERAL - direita.cm);
+    int correcao = constrain(int((pertoE - pertoD) * 4.0f), -55, 55);
+    if (correcao > 0) pwmD = max(PWM_MIN, pwmD - correcao);
+    else pwmE = max(PWM_MIN, pwmE + correcao);
+
+    tProgresso = millis();
+    comandar(pwmE, pwmD, reta ? "RETO" : "CORREDOR");
+    return;
   }
 
-  frenteLog = frente;
-  anguloLog = phi * RAD_TO_DEG * lado;
-  raioLog = (fabs(kappa) > 0.0001) ? 1.0 / kappa : 0;
-
-  rodas(vEsq, vDir);
-}
-
-// ---------------------------------------------------------------------------
-// Monitor serial
-// ---------------------------------------------------------------------------
-
-unsigned long ultimoLog = 0;
-
-void imprimeLog() {
-  if (millis() - ultimoLog < 100) return;
-  ultimoLog = millis();
-
-  for (Sonar* s : sonares) {
-    Serial.print(s->nome);
-    Serial.print(":");
-    if (s->valido) {
-      Serial.print(s->cm, 0);
-    } else {
-      Serial.print("ERRO");
-    }
-    Serial.print("  ");
+  if (!desviando) {
+    desviando = true;
+    inicioDesvio = millis();
   }
 
-  Serial.print("| frente:");
-  Serial.print(frenteLog, 0);
-  Serial.print(" ang:");
-  Serial.print(anguloLog, 0);
-  Serial.print(" R:");
-  Serial.print(raioLog, 0);
-  Serial.print(" | ");
-  Serial.print(NOME_ESTADO[estado]);
-  Serial.print(" | E:");
-  Serial.print(pwmEsq);
-  Serial.print(" D:");
-  Serial.println(pwmDir);
-}
+  bool ladoAindaLivre = (lado == 1 && esquerda.cm >= D_LATERAL) ||
+                        (lado == -1 && direita.cm >= D_LATERAL);
+  int ladoDesvio = ladoAindaLivre ? lado : novoLado;
+  if (ladoDesvio == 0) {
+    ladoDesvio = (esquerda.cm >= direita.cm) ? 1 : -1;
+  }
+  lado = ladoDesvio;
 
-// ---------------------------------------------------------------------------
-// Inicializacao e loop principal
-// ---------------------------------------------------------------------------
+  bool giroForte = (centro.cm < D_GIRO) ||
+                   (centro.cm < D_DESVIO && (millis() - inicioDesvio >= T_CURVA));
 
-void iniciaPercurso() {
-  lado = 0;
-  tCercado = 0;
-  tSemObstaculo = 0;
-  estado = INICIANDO;
-  tPartida = millis();
-  Serial.println("Partida em 2 s");
+  if (giroForte) {
+    procurarSaida(lado);
+    return;
+  }
+
+  int fora = pwmMarcha();
+  int dentro = PWM_DENTRO * fora / PWM_RETA;
+  tProgresso = millis();
+
+  if (lado == 1) {
+    comandar(dentro, fora, "CURVA ESQ");
+  } else {
+    comandar(fora, dentro, "CURVA DIR");
+  }
 }
 
 void setup() {
   Serial.begin(115200);
+  pinMode(STBY, OUTPUT);
+  digitalWrite(STBY, LOW);
 
-  int saidas[] = {STBY, AIN1, AIN2, BIN1, BIN2, TRIG_C, TRIG_E, TRIG_D};
-  for (int p : saidas) {
-    pinMode(p, OUTPUT);
-    digitalWrite(p, LOW);
+  Motor* motores[] = {&esq, &dir};
+  for (Motor* m : motores) {
+    pinMode(m->in1, OUTPUT);
+    pinMode(m->in2, OUTPUT);
+    ledcAttach(m->pwm, 20000, 8);
   }
 
-  if (!ledcAttach(PWMA, 25000, 8) || !ledcAttach(PWMB, 25000, 8)) {
-    Serial.println("ERRO NO PWM");
+  parar();
+  digitalWrite(STBY, HIGH);
+
+  Sensor* sensores[] = {&esquerda, &centro, &direita};
+  for (Sensor* s : sensores) {
+    pinMode(s->trig, OUTPUT);
+    digitalWrite(s->trig, LOW);
+    pinMode(s->echo, INPUT);
+  }
+
+#if USAR_BLUETOOTH
+  SerialBT.begin("DOORS-ROBO");
+#endif
+
+#if USAR_WIFI
+  iniciarTelemetria();
+#endif
+
+  delay(2500);
+
+  if (MODO_TESTE == 1) {
+    comandar(-PWM_GIRO, PWM_GIRO, "TESTE GIRO", 500);
     while (true) delay(1000);
   }
 
-  pinMode(ECHO_C, INPUT);
-  pinMode(ECHO_E, INPUT);
-  pinMode(ECHO_D, INPUT);
-  pinMode(BOTAO_BOOT, INPUT_PULLUP);
-
-  attachInterrupt(digitalPinToInterrupt(ECHO_C), isrC, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(ECHO_E), isrE, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(ECHO_D), isrD, CHANGE);
-
-  Serial.println("DOORS - navegacao com 3 sensores");
-  iniciaPercurso();
+  tRumo = millis();
+  tProgresso = millis();
 }
 
 void loop() {
-  atualizaSensores();
-
-  switch (estado) {
-    case ESTACIONADO:
-      if (digitalRead(BOTAO_BOOT) == LOW) {
-        delay(300);
-        iniciaPercurso();
-      }
-      break;
-
-    case INICIANDO:
-      if (millis() - tPartida >= ATRASO_PARTIDA_MS) {
-        digitalWrite(STBY, HIGH);
-        estado = ANDANDO;
-      }
-      break;
-
-    default:
-      navega();
-      break;
-  }
-
-  imprimeLog();
+  lerSensores();
+  decidir();
 }
