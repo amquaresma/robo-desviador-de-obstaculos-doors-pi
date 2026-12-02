@@ -28,6 +28,15 @@ const ESTADOS = {
   TESTE_GIRO: "Teste de giro",
 };
 
+// Nome legível do tipo de sessão
+const TIPOS = {
+  reta: "Reta",
+  obstaculo: "Obstáculo",
+  curvas: "Curvas",
+  pista_completa: "Pista completa",
+  livre: "Simulação",
+};
+
 // O firmware considera 120 cm ou mais como caminho livre
 const ALCANCE_CM = 120;
 
@@ -88,9 +97,9 @@ async function atualizaSessoes() {
       .map(
         (s) => `<tr>
           <td>${s.id}</td>
-          <td>${s.test_type ?? "—"}</td>
-          <td>${s.total_time_s ?? "—"}</td>
-          <td>${s.collisions ?? 0}</td>
+          <td>${TIPOS[s.test_type] ?? s.test_type ?? "—"}</td>
+          <td>${s.duracao_s != null ? Number(s.duracao_s).toFixed(1) : "—"}</td>
+          <td>${s.res ?? 0}</td>
           <td>${new Date(s.start_time).toLocaleString("pt-BR")}</td>
         </tr>`
       )

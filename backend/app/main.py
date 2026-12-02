@@ -99,14 +99,36 @@ def create_session(s: SessionIn):
     )
 
 
+# Duracao: tempo fechado pelo PATCH /finish ou, se a sessao ainda nao foi
+# fechada, o tempo ate a ultima leitura. Res: quantas vezes o robo entrou
+# em um estado de re (cada entrada conta uma vez, nao cada leitura).
+SESSOES_SQL = """
+select s.*,
+       coalesce(s.total_time_s,
+                round(extract(epoch from (r.ultima - s.start_time))::numeric, 1)) as duracao_s,
+       coalesce(r.res, 0) as res
+  from sessions s
+  left join lateral (
+        select max(ts) as ultima,
+               count(*) filter (where re and not coalesce(anterior_re, false)) as res
+          from (select ts,
+                       robot_state in ('RE_FRENTE', 'RE_BUSCA', 'DESTRAVA_RE', 'ESCAPE_RE') as re,
+                       lag(robot_state in ('RE_FRENTE', 'RE_BUSCA', 'DESTRAVA_RE', 'ESCAPE_RE'))
+                           over (order by ts) as anterior_re
+                  from telemetry
+                 where session_id = s.id) t
+       ) r on true
+"""
+
+
 @app.get("/sessions")
-def list_sessions(robot_id: str | None = None):
+def list_sessions(robot_id: str | None = None, limit: int = 20):
     if robot_id:
         return fetch_all(
-            "select * from sessions where robot_id = %s order by start_time desc",
-            (robot_id,),
+            SESSOES_SQL + " where s.robot_id = %s order by s.start_time desc limit %s",
+            (robot_id, limit),
         )
-    return fetch_all("select * from sessions order by start_time desc")
+    return fetch_all(SESSOES_SQL + " order by s.start_time desc limit %s", (limit,))
 
 
 @app.get("/sessions/{session_id}")
