@@ -226,3 +226,6 @@ analysis/output/
 .DS_Store
 Thumbs.db
 ~$*
+
+# Firmware: credenciais do Wi-Fi e endereco da API
+firmware/**/segredos.h
