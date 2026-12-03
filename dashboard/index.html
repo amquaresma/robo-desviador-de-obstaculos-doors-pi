@@ -3,64 +3,372 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DOORS · Robô desviador de obstáculos</title>
-  <link rel="stylesheet" href="assets/style.css">
+  <title>DOORS · Robô autônomo desviador de obstáculos</title>
+  <meta name="description" content="Robô autônomo com ESP32 e três sensores ultrassônicos que percorre a pista sozinho, desvia de obstáculos e envia telemetria ao vivo. Projeto Integrador de Engenharia da Computação do Centro Universitário Senac, 2026.">
+  <meta name="theme-color" content="#1e2427">
+  <meta property="og:title" content="DOORS · Robô autônomo desviador de obstáculos">
+  <meta property="og:description" content="ESP32, três sensores ultrassônicos e uma máquina de estados que decide o desvio. Veja a simulação e o painel ao vivo.">
+  <meta property="og:image" content="assets/img/pista-topo.webp">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='9' y='14' width='14' height='14' rx='3' fill='%232148c9'/%3E%3Cpath d='M8 10a11 11 0 0 1 16 0M11.5 6.5a16 16 0 0 1 9 0' stroke='%232148c9' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script src="assets/tema.js"></script>
+  <link rel="preload" href="assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/base.css">
+  <link rel="stylesheet" href="assets/landing.css">
 </head>
 <body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
   <header class="topo">
-    <a href="index.html" class="marca">DOORS</a>
-    <nav>
-      <a href="#projeto">Projeto</a>
+    <a href="index.html" class="marca" aria-label="DOORS, início">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="9" y="14" width="14" height="14" rx="3" fill="currentColor"/><path d="M8 10a11 11 0 0 1 16 0M11.5 6.5a16 16 0 0 1 9 0" stroke="var(--eco)" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+      DOORS
+    </a>
+    <nav class="menu" aria-label="Seções">
+      <a href="#como-decide">Como decide</a>
+      <a href="#pitch">Pitch</a>
+      <a href="#construcao">Construção</a>
       <a href="#hardware">Hardware</a>
       <a href="#software">Software</a>
-      <a href="#equipe">Equipe</a>
-      <a href="dashboard.html">Dashboard</a>
+      <a href="#cronograma">Cronograma</a>
+      <a href="#caderno">Caderno</a>
     </nav>
+    <div class="topo-acoes">
+      <a class="botao pequeno" href="dashboard.html">Painel ao vivo</a>
+      <button class="tema-botao" type="button" data-alternar-tema>
+        <svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
   </header>
 
-  <main>
-    <section class="hero">
-      <h1>Robô autônomo que <span>desvia de obstáculos</span> sem parar</h1>
-      <p>Três sensores ultrassônicos, um ESP32 e uma máquina de estados que decide o desvio. Projeto Integrador de Engenharia da Computação do Centro Universitário SENAC, 2026.</p>
-      <a class="botao" href="dashboard.html">Ver o robô ao vivo</a>
+  <main id="conteudo">
+    <!-- Abertura: o robô rodando no navegador com a lógica do firmware -->
+    <section class="abertura">
+      <div class="abertura-texto">
+        <h1>Ele escuta o eco da pista e decide sozinho por onde passar.</h1>
+        <p class="lead">DOORS é um carrinho autônomo que percorre uma pista com obstáculos sem controle remoto. Três sensores ultrassônicos medem a distância à frente e dos lados, e o ESP32 escolhe o caminho ajustando a velocidade de cada roda.</p>
+        <div class="acoes">
+          <a class="botao" href="dashboard.html">Abrir o painel ao vivo</a>
+          <a class="botao vazado" href="#pitch">Assistir ao pitch</a>
+        </div>
+        <ul class="ficha" aria-label="Componentes principais">
+          <li><strong>ESP32</strong> WROOM-32</li>
+          <li><strong>3×</strong> HC-SR04</li>
+          <li><strong>TB6612FNG</strong> ponte H</li>
+          <li><strong>2×</strong> N20 500 rpm</li>
+          <li><strong>2S</strong> 7,4 V</li>
+        </ul>
+      </div>
+
+      <figure class="simulador" aria-describedby="sim-legenda">
+        <div class="sim-quadro">
+          <canvas id="sim" width="900" height="420" role="img" aria-label="Simulação do robô percorrendo a pista e desviando dos obstáculos"></canvas>
+          <div class="sim-leitura" aria-live="off">
+            <div><span>Esquerdo</span><strong id="sim-e" class="num">—</strong></div>
+            <div><span>Centro</span><strong id="sim-c" class="num">—</strong></div>
+            <div><span>Direito</span><strong id="sim-d" class="num">—</strong></div>
+            <div class="sim-estado"><span>Decisão</span><strong id="sim-estado">—</strong></div>
+          </div>
+        </div>
+        <figcaption id="sim-legenda">
+          <span>Simulação com a mesma lógica de decisão do firmware. Clique na pista para pôr ou tirar um obstáculo.</span>
+          <span class="sim-botoes">
+            <button class="botao vazado pequeno" type="button" id="sim-pausa" aria-pressed="false">Pausar</button>
+            <button class="botao vazado pequeno" type="button" id="sim-reiniciar">Reiniciar</button>
+          </span>
+        </figcaption>
+      </figure>
     </section>
 
-    <section class="secao" id="projeto">
-      <h2>O desafio</h2>
-      <p>Percorrer sozinho uma pista com obstáculos, no menor tempo possível, sem controle manual e sem bater nas barreiras.</p>
-      <div class="grade">
-        <div class="cartao"><h3>Ler</h3><p>Três HC-SR04, um reto e dois a 45°, medem a frente e as laterais o tempo todo.</p></div>
-        <div class="cartao"><h3>Decidir</h3><p>O ESP32 escolhe o lado mais livre, freia aos poucos e evita voltar na contramão.</p></div>
-        <div class="cartao"><h3>Desviar</h3><p>A ponte H usa PWM diferente em cada roda para curvar; se travar, o robô dá ré e segue.</p></div>
+    <!-- Como decide -->
+    <section class="secao" id="como-decide" aria-labelledby="t-decide">
+      <div class="secao-cabeca">
+        <h2 id="t-decide">Como ele decide</h2>
+        <p>A cada ciclo o robô lê os três sensores, compara as distâncias com limites fixos e escolhe uma ação. Não existe mapa da pista: tudo é decidido pelo que os sensores enxergam naquele instante.</p>
+      </div>
+
+      <div class="decide-grade">
+        <figure class="sensores-figura">
+          <svg viewBox="0 0 360 300" role="img" aria-labelledby="sens-titulo">
+            <title id="sens-titulo">Vista de cima do robô com o sensor central apontando para a frente e os laterais a 45 graus</title>
+            <g class="feixe" transform="translate(180 210)">
+              <path d="M0 0 L-22 -170 A170 170 0 0 1 22 -170 Z" class="cone"/>
+              <path d="M0 0 L-136 -103 A170 170 0 0 1 -103 -136 Z" class="cone"/>
+              <path d="M0 0 L136 -103 A170 170 0 0 0 103 -136 Z" class="cone"/>
+              <line x1="0" y1="0" x2="0" y2="-170" class="eixo"/>
+              <line x1="0" y1="0" x2="-120" y2="-120" class="eixo"/>
+              <line x1="0" y1="0" x2="120" y2="-120" class="eixo"/>
+              <path d="M0 -60 A60 60 0 0 0 -42.4 -42.4" class="arco"/>
+              <text x="-30" y="-66" class="angulo">45°</text>
+            </g>
+            <g transform="translate(180 236)">
+              <rect x="-30" y="-44" width="60" height="88" rx="8" class="corpo"/>
+              <rect x="-40" y="-8" width="10" height="26" rx="3" class="roda"/>
+              <rect x="30" y="-8" width="10" height="26" rx="3" class="roda"/>
+              <circle cx="0" cy="-30" r="6" class="sensor"/>
+              <circle cx="-18" cy="-26" r="6" class="sensor"/>
+              <circle cx="18" cy="-26" r="6" class="sensor"/>
+            </g>
+            <text x="180" y="22" text-anchor="middle" class="rotulo">Centro · alcance até ~2 m</text>
+            <text x="26" y="80" class="rotulo">Esquerdo</text>
+            <text x="334" y="80" text-anchor="end" class="rotulo">Direito</text>
+          </svg>
+          <figcaption>O sensor do meio olha para a frente; os laterais ficam a 45°. Em 20° eles pegavam a parede de raspão e a leitura pulava de 15 para 150 cm.</figcaption>
+        </figure>
+
+        <div class="regua-bloco">
+          <h3>Distância medida pelo sensor do centro</h3>
+          <div class="regua" id="regua" role="img" aria-label="Régua de 0 a 120 centímetros com os limites de decisão">
+            <div class="regua-faixa">
+              <span class="zona z-re" style="--de:0;--ate:18"></span>
+              <span class="zona z-gira" style="--de:18;--ate:29"></span>
+              <span class="zona z-desvia" style="--de:29;--ate:58"></span>
+              <span class="zona z-freia" style="--de:58;--ate:90"></span>
+              <span class="zona z-livre" style="--de:90;--ate:120"></span>
+            </div>
+            <ol class="regua-marcas">
+              <li style="--em:18"><b class="num">18 cm</b>dá ré</li>
+              <li style="--em:29"><b class="num">29 cm</b>gira no lugar</li>
+              <li style="--em:58"><b class="num">58 cm</b>começa a desviar</li>
+              <li style="--em:90"><b class="num">90 cm</b>começa a frear</li>
+              <li style="--em:120"><b class="num">120 cm</b>caminho livre</li>
+            </ol>
+          </div>
+          <p class="regua-nota">Entre 90 e 29 cm a velocidade cai aos poucos, de PWM 255 até 175, para o robô chegar no obstáculo já sob controle. Nos lados, abaixo de 24 cm ele se afasta da parede e abaixo de 11 cm gira para o lado oposto.</p>
+        </div>
+      </div>
+
+      <div class="prioridades">
+        <h3>A ordem das perguntas</h3>
+        <p>O firmware testa as situações sempre nesta ordem. A primeira que for verdadeira decide o que os motores fazem.</p>
+        <ol>
+          <li><strong>Está há 3,5 s sem avançar?</strong> Dá uma ré longa e gira de volta para a pista.</li>
+          <li><strong>A frente está a menos de 18 cm?</strong> Dá ré e procura o lado mais aberto.</li>
+          <li><strong>Os motores estão ligados e as leituras não mudam há 650 ms?</strong> Está preso: dá ré, cada vez maior se travar de novo, e gira para o outro lado.</li>
+          <li><strong>Uma lateral está a menos de 11 cm?</strong> Gira para o lado oposto.</li>
+          <li><strong>A frente está livre?</strong> Segue reto, se centralizando entre as paredes. Num vão estreito, segue pelo meio.</li>
+          <li><strong>Tem obstáculo à frente?</strong> Faz a curva para o lado mais livre usando velocidades diferentes em cada roda; se estiver muito perto, gira no lugar.</li>
+        </ol>
+        <p class="contramao">Para não voltar na contramão, o robô estima quanto já girou pela diferença de velocidade entre as rodas e nunca passa de 75° para o mesmo lado. Se já virou 40° para um lado, a próxima busca começa pelo outro, o que resolve as curvas em S.</p>
       </div>
     </section>
 
-    <section class="secao" id="hardware">
-      <h2>Hardware</h2>
-      <div class="grade">
-        <div class="cartao"><h3>ESP32 WROOM-32</h3><p>Processa os sensores e envia telemetria por Wi-Fi.</p></div>
-        <div class="cartao"><h3>TB6612FNG</h3><p>Ponte H que controla sentido e velocidade dos motores.</p></div>
-        <div class="cartao"><h3>2× N20 6 V</h3><p>Motores de 500 rpm com rodas de 44 mm e roda boba.</p></div>
-        <div class="cartao"><h3>Energia</h3><p>Bateria 2S de 7,4 V e step-down LM2596 em 5 V.</p></div>
+    <!-- Pitch -->
+    <section class="secao" id="pitch" aria-labelledby="t-pitch">
+      <div class="pitch-grade">
+        <div class="secao-cabeca">
+          <h2 id="t-pitch">Pitch do projeto</h2>
+          <p>O vídeo de apresentação conta o problema, a ideia e como o robô foi construído.</p>
+          <a class="link-externo" id="video-link" href="https://www.youtube.com/watch?v=mg1YTCoxSbE" target="_blank" rel="noopener">Abrir no YouTube</a>
+        </div>
+        <div class="video" id="video">
+          <button type="button" class="video-capa" id="video-capa" aria-label="Reproduzir o vídeo do pitch">
+            <img id="video-miniatura" src="https://i.ytimg.com/vi/mg1YTCoxSbE/hqdefault.jpg" alt="" loading="lazy" width="480" height="360">
+            <span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
+          </button>
+        </div>
       </div>
     </section>
 
-    <section class="secao" id="software">
-      <h2>Software</h2>
-      <div class="grade">
-        <div class="cartao"><h3>Firmware C++</h3><p>Leitura dos sensores, máquina de estados e telemetria por Wi-Fi.</p></div>
-        <div class="cartao"><h3>FastAPI</h3><p>Recebe a telemetria do robô e serve os dados ao painel.</p></div>
-        <div class="cartao"><h3>Supabase</h3><p>Banco PostgreSQL com sessões, leituras e eventos.</p></div>
-        <div class="cartao"><h3>Dashboard</h3><p>Sensores, motores e histórico de sessões em tempo real.</p></div>
+    <!-- Construção -->
+    <section class="secao" id="construcao" aria-labelledby="t-construcao">
+      <div class="secao-cabeca">
+        <h2 id="t-construcao">Do SolidWorks até a pista</h2>
+        <p>O robô foi modelado em 3D antes de qualquer corte, para os ajustes acontecerem no computador e não no MDF. O chassi é de MDF de 3 mm cortado a laser, e a carenagem foi impressa em 3D em PLA.</p>
+      </div>
+
+      <div class="projeto-grade">
+        <figure class="projeto-destaque"><img src="assets/img/modelo-3d.webp" alt="Modelo 3D do robô no SolidWorks com chassi, rodas, sensores e placas" loading="lazy" width="1185" height="534"><figcaption>Modelo 3D no SolidWorks: chassi, motores, rodas, suportes dos sensores, ESP32 e bateria.</figcaption></figure>
+        <figure><img src="assets/img/desenho-chassi.webp" alt="Desenho técnico do chassi com medidas de 210 por 140 milímetros e furos M3" loading="lazy" width="1024" height="713"><figcaption>Desenho técnico do chassi: 210 × 140 mm, furos para parafusos M3.</figcaption></figure>
+        <figure><img src="assets/img/desenho-carenagem.webp" alt="Desenho técnico da carenagem com vistas e medidas" loading="lazy" width="848" height="599"><figcaption>Carenagem impressa em PLA, 165 × 175 mm, com encaixes para as rodas e o aerofólio.</figcaption></figure>
+        <figure><img src="assets/img/teste-tensao.webp" alt="Simulação de tensão do chassi no SolidWorks com mapa de cores" loading="lazy" width="1500" height="799"><figcaption>Teste de tensão do chassi no SolidWorks, antes do corte.</figcaption></figure>
+      </div>
+
+      <h3 class="subtitulo">Montagem</h3>
+
+      <ol class="etapas">
+        <li>
+          <figure><img src="assets/img/chassi-mdf.webp" alt="Chassi de MDF recortado no formato do robô, com o encaixe da chave" loading="lazy" width="1050" height="1400"></figure>
+          <h3>Corte do chassi</h3>
+          <p>MDF de 3 mm cortado a laser conforme o desenho técnico.</p>
+        </li>
+        <li>
+          <figure><img src="assets/img/suportes-acrilico.webp" alt="Suportes de acrílico transparente para os três sensores, fixados na frente do chassi" loading="lazy" width="1050" height="1400"></figure>
+          <h3>Suportes dos sensores</h3>
+          <p>Três suportes de acrílico, um reto e dois inclinados a 45°.</p>
+        </li>
+        <li>
+          <figure><img src="assets/img/fiacao-topo.webp" alt="Vista de cima do robô com protoboard, ESP32, ponte H e fios ligados" loading="lazy" width="1400" height="1050"></figure>
+          <h3>Ligação elétrica</h3>
+          <p>Step-down ajustado em 5,00 V, ESP32, ponte H e divisores de 1 kΩ e 2 kΩ, com GND comum.</p>
+        </li>
+        <li>
+          <figure><img src="assets/img/robo-bancada.webp" alt="Robô montado na bancada com os três sensores ultrassônicos na frente" loading="lazy" width="1400" height="1050"></figure>
+          <h3>Montagem final</h3>
+          <p>Motores N20, rodas de 44 mm, roda boba, bateria 2S e chave no lugar. Cada parte testada sozinha com multímetro.</p>
+        </li>
+        <li>
+          <figure><img src="assets/img/pista-topo.webp" alt="Robô na pista cinza, visto de cima, passando sob uma travessa" loading="lazy" width="1050" height="1400"></figure>
+          <h3>Testes na pista</h3>
+          <p>Ajuste de distâncias, velocidades e tempos olhando o robô e o log.</p>
+        </li>
+      </ol>
+
+      <div class="galeria" aria-label="Mais fotos do robô na pista">
+        <figure><img src="assets/img/pista-corredor.webp" alt="Robô entrando num corredor da pista entre paredes cinzas" loading="lazy" width="787" height="1400"><figcaption>Entrando no corredor</figcaption></figure>
+        <figure><img src="assets/img/sensor-obstaculo.webp" alt="Sensores do robô bem perto de um obstáculo curvo branco" loading="lazy" width="1050" height="1400"><figcaption>Frente a frente com um obstáculo curvo</figcaption></figure>
+        <figure><img src="assets/img/pista-viga.webp" alt="Robô passando por baixo de uma travessa na pista" loading="lazy" width="1050" height="1400"><figcaption>Passando sob a travessa</figcaption></figure>
+        <figure><img src="assets/img/montagem-suporte.webp" alt="Mãos encaixando o suporte de acrílico dos sensores no chassi" loading="lazy" width="1050" height="1400"><figcaption>Encaixe dos suportes</figcaption></figure>
       </div>
     </section>
 
-    <section class="secao" id="equipe">
-      <h2>Equipe DOORS</h2>
-      <p>Montagem e soldagem · Programação · Documentação e design. Engenharia da Computação, turma da manhã.</p>
+    <!-- Hardware -->
+    <section class="secao" id="hardware" aria-labelledby="t-hardware">
+      <div class="secao-cabeca">
+        <h2 id="t-hardware">Hardware</h2>
+        <p>Peças escolhidas para caber num chassi pequeno e num orçamento de estudante. A meta era cerca de R$ 250; a cotação comparou lojas de robótica antes da compra.</p>
+      </div>
+
+      <div class="eletrica">
+        <figure><img src="assets/img/esquematico.webp" alt="Diagrama esquemático com LM2596, ESP32, TB6612FNG, três HC-SR04 e dois motores" loading="lazy" width="1229" height="820"><figcaption>Diagrama esquemático eletrônico.</figcaption></figure>
+        <figure><img src="assets/img/arquitetura.webp" alt="Diagrama de ligações do protótipo com bateria, conversor, ESP32, ponte H, sensores e motores coloridos por tipo de sinal" loading="lazy" width="1500" height="1000"><figcaption>Ligações do protótipo e mapa de pinos do ESP32.</figcaption></figure>
+      </div>
+      <div class="tabela-rolagem">
+        <table class="tabela">
+          <thead><tr><th scope="col">Peça</th><th scope="col">Para que serve</th><th scope="col">Ligação</th><th scope="col" class="preco">Preço</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">ESP32 WROOM-32</th><td>Lê os sensores, decide e controla os motores. Um núcleo cuida da navegação e o outro envia a telemetria por Wi-Fi.</td><td class="num">VIN 5 V</td><td class="preco num">R$ 30,00</td></tr>
+            <tr><th scope="row">3× HC-SR04</th><td>Medem a distância pelo tempo de volta do eco ultrassônico.</td><td class="num">Centro 18/19 · Esq. 21/22 · Dir. 23/34</td><td class="preco num">R$ 21,00</td></tr>
+            <tr><th scope="row">9× resistor 1 kΩ</th><td>Divisor de 1 kΩ + 2 kΩ que baixa o ECHO de 5 V para cerca de 3,3 V e protege o ESP32.</td><td>Em cada ECHO</td><td class="preco num">R$ 4,50</td></tr>
+            <tr><th scope="row">TB6612FNG</th><td>Ponte H: sentido e velocidade de cada motor por PWM.</td><td class="num">A 25/26/27 · B 32/33/14 · STBY 13</td><td class="preco num">R$ 15,00</td></tr>
+            <tr><th scope="row">2× motor N20 6 V, 500 rpm</th><td>Tração diferencial. Curva = uma roda mais rápida que a outra.</td><td>Saídas A e B</td><td class="preco num">R$ 36,00</td></tr>
+            <tr><th scope="row">Rodas 44 mm + roda boba</th><td>Tração atrás e apoio livre na frente, que deixa girar no eixo.</td><td>—</td><td class="preco num">R$ 3,00</td></tr>
+            <tr><th scope="row">2× célula 18650 (2S)</th><td>Fonte única: 7,4 V nominal e 8,4 V carregada. Alimenta os motores direto e o resto pelo regulador.</td><td>VM da ponte H</td><td class="preco num">R$ 20,00</td></tr>
+            <tr><th scope="row">Step-down LM2596</th><td>Reduz a bateria para 5,0 V do ESP32 e dos sensores.</td><td>5 V</td><td class="preco num">R$ 8,00</td></tr>
+            <tr><th scope="row">2× protoboard, jumpers</th><td>Ligações sem solda dos sinais e da alimentação.</td><td>—</td><td class="preco num">R$ 22,00</td></tr>
+            <tr><th scope="row">Chassi e suportes</th><td>MDF de 3 mm, 210 × 140 mm, e três suportes de acrílico para os sensores.</td><td>—</td><td class="preco num">R$ 8,50</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <dl class="custos">
+        <div><dt>Componentes eletrônicos e mecânicos</dt><dd class="num">R$ 185</dd></div>
+        <div><dt>Impressão do caderno e do banner</dt><dd class="num">R$ 45</dd></div>
+        <div><dt>Reserva para imprevistos e reposição</dt><dd class="num">R$ 30</dd></div>
+        <div class="total"><dt>Total estimado</dt><dd class="num">R$ 260</dd></div>
+      </dl>
+    </section>
+
+    <!-- Software -->
+    <section class="secao" id="software" aria-labelledby="t-software">
+      <div class="secao-cabeca">
+        <h2 id="t-software">Do robô até o painel</h2>
+        <p>Enquanto anda, o robô conta o que está vendo e fazendo. A navegação nunca espera pela rede: se o Wi-Fi cair, ele continua andando e só o painel para de atualizar.</p>
+      </div>
+
+      <ol class="fluxo">
+        <li><h3>Firmware C++</h3><p>Máquina de estados no ESP32. Lê, decide e comanda os motores dezenas de vezes por segundo.</p></li>
+        <li><h3>Wi-Fi</h3><p>A cada 300 ms o segundo núcleo envia distâncias, PWM dos motores e a decisão atual em JSON.</p></li>
+        <li><h3>FastAPI</h3><p>API em Python que recebe a telemetria, abre as sessões de teste e entrega os dados ao painel.</p></li>
+        <li><h3>Supabase</h3><p>Banco PostgreSQL com robôs, sessões, leituras e eventos.</p></li>
+        <li><h3>Painel</h3><p>Página que mostra o robô ao vivo, gráficos, histórico e reprodução das corridas.</p></li>
+      </ol>
+
+      <div class="codigo-bloco">
+        <p>Uma leitura enviada pelo robô:</p>
+<pre><code>{
+  "robot_id": "ROBO-01",
+  "session_id": 12,
+  "sensor_left": 34.2,
+  "sensor_center": 61.0,
+  "sensor_right": 120.0,
+  "motor_left_pwm": 175,
+  "motor_right_pwm": 235,
+  "state": "CURVA_ESQ"
+}</code></pre>
+      </div>
+    </section>
+
+    <!-- Aprendizados -->
+    <section class="secao" id="aprendizados" aria-labelledby="t-aprendizados">
+      <div class="secao-cabeca">
+        <h2 id="t-aprendizados">O que deu errado e como resolvemos</h2>
+        <p>Cada problema abaixo apareceu na pista e mudou o código ou a montagem.</p>
+      </div>
+      <dl class="problemas">
+        <div><dt>As laterais pulavam de 15 para 150 cm</dt><dd>Com os sensores a 20°, o som batia de raspão na parede lisa e não voltava. Passamos os laterais para 45°.</dd></div>
+        <div><dt>Os sensores se atrapalhavam</dt><dd>O eco de um sensor era lido pelo outro. Agora cada disparo espera o anterior terminar, com intervalo entre eles.</dd></div>
+        <div><dt>O robô "dançava" em área aberta</dt><dd>Quando o sensor do meio não recebia eco, o código tratava como dúvida. Três leituras sem eco agora significam caminho livre.</dd></div>
+        <div><dt>Ficava preso num obstáculo sem dar ré</dt><dd>Leituras sem eco subiam sozinhas e pareciam movimento. A detecção de travamento passou a usar só sensores com eco real.</dd></div>
+        <div><dt>Voltava na contramão nas curvas em S</dt><dd>Limite de 75° de giro para cada lado, estimado pela velocidade das rodas, e busca começando pelo lado contrário.</dd></div>
+        <div><dt>O ECHO de 5 V no ESP32 de 3,3 V</dt><dd>Divisor de tensão em cada sensor. Com 1 kΩ + 1 kΩ o sinal ficava em 2,5 V, no limite; com 1 kΩ + 2 kΩ a leitura estabilizou.</dd></div>
+        <div><dt>O motor não girava</dt><dd>O pino STBY da ponte H estava em nível baixo. Com STBY em HIGH os motores responderam.</dd></div>
+        <div><dt>Nenhum sensor respondia</dt><dd>O teste era feito só pela USB, e o step-down ficava sem bateria. Bateria ligada e GND comum resolveram.</dd></div>
+        <div><dt>Sensor do meio preso em 400 cm</dt><dd>Trocando os sensores de lugar, o defeito ficou na fiação da posição central, que foi refeita.</dd></div>
+        <div><dt>Módulo step-down queimado</dt><dd>Um queimou e outro veio errado na embalagem. A reserva de R$ 30 do orçamento cobriu a troca.</dd></div>
+      </dl>
+
+      <div class="licoes">
+        <h3>Lições aprendidas</h3>
+        <ol>
+          <li>Testar cada parte sozinha antes de juntar: motores, sensores e alimentação.</li>
+          <li>Nível de tensão importa: um divisor no limite causa falhas que vão e voltam.</li>
+          <li>O código precisa separar "sem obstáculo" de "sensor com defeito".</li>
+          <li>Motores geram ruído elétrico: alimentação separada e cuidado nas leituras.</li>
+          <li>5W2H e Gantt mostraram os atrasos cedo e ajudaram a replanejar.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Cronograma -->
+    <section class="secao" id="cronograma" aria-labelledby="t-cronograma">
+      <div class="secao-cabeca">
+        <h2 id="t-cronograma">Cronograma</h2>
+        <p>Cinco etapas, de 15 de agosto a 5 de dezembro de 2026. Cada uma só começou depois da anterior validada.</p>
+      </div>
+      <ol class="linha-tempo">
+        <li><time>15 ago – 14 set</time><span>Planejar: pesquisa técnica, arquitetura e requisitos, cotação e compra</span></li>
+        <li><time>15–22 set</time><span>Montar: chassi em MDF, motores, rodas e suportes dos sensores</span></li>
+        <li><time>23–30 set</time><span>Integrar: alimentação, ponte H e sensores, com testes de cada componente</span></li>
+        <li><time>1–28 out</time><span>Programar: firmware em C++, FastAPI, Supabase, site e painel</span></li>
+        <li><time>29 out – 5 dez</time><span>Validar: testes na pista, calibração, ensaio geral e caderno (28/11)</span></li>
+        <li class="marco"><time>5 dez</time><span>Apresentação final</span></li>
+      </ol>
+    </section>
+
+    <!-- Caderno e código -->
+    <section class="secao" id="caderno" aria-labelledby="t-caderno">
+      <div class="caderno">
+        <div>
+          <h2 id="t-caderno">Caderno de projeto e código</h2>
+          <p>São 45 páginas: requisitos, cronograma, Gantt, 5W2H, fluxogramas, modelo 3D, desenhos técnicos, esquemático, custos, pinagem, software, montagem passo a passo, testes, riscos e lições aprendidas. Todo o código, do firmware ao painel, está no GitHub.</p>
+        </div>
+        <div class="caderno-acoes">
+          <a class="botao" id="caderno-link" href="assets/doc/caderno-de-projeto-doors.pdf" target="_blank" rel="noopener">Abrir o caderno (PDF, 5 MB)</a>
+          <a class="botao vazado" id="repo-link" href="https://github.com/amquaresma/robo-desviador-de-obstaculos-doors-pi" target="_blank" rel="noopener">Ver o código no GitHub</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Equipe -->
+    <section class="secao equipe" aria-labelledby="t-equipe">
+      <h2 id="t-equipe">Equipe DOORS</h2>
+      <p>Quatro estudantes de Engenharia da Computação, turma da manhã, na disciplina Fundamentos Tecnológicos II. O nome é uma sátira ao Windows: em vez de janelas, portas, a entrada para novos caminhos na programação e na robótica.</p>
+      <ul class="funcoes">
+        <li><strong>Montagem e soldagem</strong> chassi, fixação dos motores, fiação e testes elétricos</li>
+        <li><strong>Programação e design</strong> firmware do ESP32, API, banco, site e carenagem</li>
+        <li><strong>Documentação e design</strong> caderno, pesquisa, slides, carenagem e registro das etapas</li>
+        <li><strong>Documentação e design</strong> modelagem 3D, slides, pitch, identidade visual e banner</li>
+      </ul>
     </section>
   </main>
 
-  <footer>DOORS · Projeto Integrador · Centro Universitário SENAC · 2026</footer>
+  <footer class="rodape">
+    <p>DOORS, Projeto Integrador de Engenharia da Computação do Centro Universitário Senac, 2026.</p>
+    <a href="dashboard.html">Painel ao vivo</a>
+  </footer>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/sim.js"></script>
+  <script src="assets/landing.js"></script>
 </body>
 </html>

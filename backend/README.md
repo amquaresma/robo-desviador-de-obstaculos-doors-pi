@@ -18,8 +18,15 @@ Documentação interativa em http://localhost:8000/docs.
 Sem o robô ligado, dá para testar a API e o dashboard com dados simulados:
 
 ```bash
-python backend/scripts/simular_robo.py                 # API local
+python backend/scripts/simular_robo.py                 # API local, dados aleatórios
 python backend/scripts/simular_robo.py https://...     # API publicada
+node backend/scripts/simular_pista.js https://... 300  # robô simulado na pista por 300 s
+```
+
+O `simular_pista.js` usa o mesmo simulador do site, com a lógica de decisão do firmware, então os dados se parecem com os do robô de verdade. As duas simulações abrem a sessão como `livre` ("Simulação" no painel); para apagá-las antes de uma apresentação, rode no SQL Editor do Supabase:
+
+```sql
+delete from sessions where test_type = 'livre';
 ```
 
 **Nunca envie o `.env` para o GitHub.** Ele já está no `.gitignore`.
@@ -33,8 +40,9 @@ python backend/scripts/simular_robo.py https://...     # API publicada
 | GET | `/robots` | Lista os robôs |
 | GET | `/robots/{id}` | Dados de um robô |
 | GET | `/robots/{id}/latest` | Última leitura e idade em segundos |
+| GET | `/robots/{id}/telemetry` | Leituras novas (`?after_id=` e `?limit=`), usada pelos gráficos do painel |
 | POST | `/sessions` | Abre uma sessão de teste |
-| GET | `/sessions` | Lista sessões (`?robot_id=`) |
+| GET | `/sessions` | Lista sessões (`?robot_id=`, `?limit=`) com duração e manobras de ré |
 | GET | `/sessions/{id}` | Uma sessão |
 | PATCH | `/sessions/{id}/finish` | Fecha a sessão com tempo e colisões |
 | GET | `/sessions/{id}/telemetry` | Leituras da sessão |

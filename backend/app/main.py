@@ -83,6 +83,31 @@ def latest_telemetry(robot_id: str):
     return row
 
 
+@app.get("/robots/{robot_id}/telemetry")
+def recent_telemetry(robot_id: str, after_id: int = 0, limit: int = 300):
+    """Leituras mais novas que after_id, em ordem de tempo.
+
+    Com after_id=0 devolve as ultimas `limit` leituras. O dashboard usa isso
+    para montar os graficos sem perder as amostras entre uma consulta e outra.
+    """
+    limit = max(1, min(limit, 1000))
+    rows = fetch_all(
+        """
+        select * from (
+            select * from telemetry
+             where robot_id = %s and id > %s
+             order by id desc
+             limit %s
+        ) t order by id
+        """,
+        (robot_id, after_id, limit),
+    )
+    agora = datetime.now(timezone.utc)
+    for row in rows:
+        row["age_s"] = (agora - row["ts"]).total_seconds()
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # Sessoes de teste
 # ---------------------------------------------------------------------------

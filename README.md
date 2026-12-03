@@ -4,6 +4,8 @@ Veículo autônomo que percorre uma pista com obstáculos sem controle manual, u
 
 Projeto Integrador · Engenharia da Computação · Centro Universitário SENAC · 2026.
 
+**Site:** https://amquaresma.github.io/robo-desviador-de-obstaculos-doors-pi/dashboard/ · **Painel:** [`dashboard.html`](https://amquaresma.github.io/robo-desviador-de-obstaculos-doors-pi/dashboard/dashboard.html) · **Pitch:** https://www.youtube.com/watch?v=mg1YTCoxSbE
+
 ## Como funciona
 
 ```
@@ -30,7 +32,7 @@ A navegação roda inteira no ESP32. Wi-Fi, API e dashboard são opcionais: a te
 | [`backend/`](backend) | API em FastAPI que recebe e serve a telemetria |
 | [`database/`](database) | Esquema do banco no Supabase |
 | [`analysis/`](analysis) | Análise das sessões de teste em Python |
-| [`dashboard/`](dashboard) | Landing page e dashboard ao vivo (HTML, CSS, JS) |
+| [`dashboard/`](dashboard) | Site do projeto com simulação do robô e painel ao vivo, de demonstração e de reprodução (HTML, CSS, JS) |
 | [`docs/`](docs) | Documentação, contrato da telemetria e materiais do projeto |
 
 ## Hardware
@@ -63,6 +65,7 @@ Detalhes de pinos, testes e calibração em [`firmware/README.md`](firmware/READ
 - [x] Calibração na pista (ensaio em 28/11)
 - [x] Telemetria Wi-Fi no firmware
 - [x] API, banco e dashboard
+- [x] Site com simulação da lógica do firmware no navegador, caderno de projeto e pitch
 - [ ] Giroscópio (MPU6050) e sensor a laser (VL53L0X): melhorias futuras
 
 ## Equipe
