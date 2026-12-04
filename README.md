@@ -6,8 +6,8 @@ Projeto Integrador de Engenharia da Computação do Centro Universitário Senac,
 
 | | |
 |---|---|
-| **Site do projeto** | https://doors-robo.vercel.app |
-| **Painel ao vivo** | https://doors-robo.vercel.app/dashboard.html |
+| **Site do projeto** | https://robo-desviador-de-obstaculos-doors.vercel.app |
+| **Painel ao vivo** | https://robo-desviador-de-obstaculos-doors.vercel.app/dashboard.html |
 | **Pitch no YouTube** | https://www.youtube.com/watch?v=mg1YTCoxSbE |
 | **Caderno de projeto** | [`dashboard/assets/doc/caderno-de-projeto-doors.pdf`](dashboard/assets/doc/caderno-de-projeto-doors.pdf) |
 
