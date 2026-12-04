@@ -31,6 +31,7 @@
       <a href="#software">Software</a>
       <a href="#cronograma">Cronograma</a>
       <a href="#caderno">Caderno</a>
+      <a href="#equipe">Equipe</a>
     </nav>
     <div class="topo-acoes">
       <a class="botao pequeno" href="dashboard.html">Painel ao vivo</a>
@@ -350,21 +351,97 @@
     </section>
 
     <!-- Equipe -->
-    <section class="secao equipe" aria-labelledby="t-equipe">
-      <h2 id="t-equipe">Equipe DOORS</h2>
-      <p>Quatro estudantes de Engenharia da Computação, turma da manhã, na disciplina Fundamentos Tecnológicos II. O nome é uma sátira ao Windows: em vez de janelas, portas, a entrada para novos caminhos na programação e na robótica.</p>
-      <ul class="funcoes">
-        <li><strong>Montagem e soldagem</strong> chassi, fixação dos motores, fiação e testes elétricos</li>
-        <li><strong>Programação e design</strong> firmware do ESP32, API, banco, site e carenagem</li>
-        <li><strong>Documentação e design</strong> caderno, pesquisa, slides, carenagem e registro das etapas</li>
-        <li><strong>Documentação e design</strong> modelagem 3D, slides, pitch, identidade visual e banner</li>
-      </ul>
+    <section class="secao" id="equipe" aria-labelledby="t-equipe">
+      <div class="equipe-grade">
+        <figure class="equipe-foto">
+          <img src="assets/img/equipe-grupo.webp" alt="Os quatro integrantes da equipe DOORS lado a lado, um deles segurando o robô com a carenagem" loading="lazy" width="825" height="1100">
+        </figure>
+        <div>
+          <h2 id="t-equipe">Equipe DOORS</h2>
+          <p class="equipe-intro">Quatro estudantes de Engenharia da Computação, turma da manhã, na disciplina Fundamentos Tecnológicos II. O nome é uma sátira ao Windows: em vez de janelas, portas, a entrada para novos caminhos na programação e na robótica.</p>
+          <ul class="integrantes">
+            <li>
+              <img src="assets/img/equipe-amon.webp" alt="" width="360" height="360" loading="lazy">
+              <div>
+                <h3>Amon Borges</h3>
+                <p class="funcao">Montagem e soldagem</p>
+                <p>Chassi, fixação dos motores, fiação e testes elétricos.</p>
+              </div>
+            </li>
+            <li>
+              <img src="assets/img/equipe-matheus.webp" alt="" width="360" height="360" loading="lazy">
+              <div>
+                <h3>Matheus Quaresma</h3>
+                <p class="funcao">Programação e design</p>
+                <p>Firmware do ESP32, API, banco de dados, site, painel e carenagem.</p>
+              </div>
+            </li>
+            <li>
+              <img src="assets/img/equipe-mauricio.webp" alt="" width="360" height="360" loading="lazy">
+              <div>
+                <h3>Mauricio Martins</h3>
+                <p class="funcao">Documentação e design</p>
+                <p>Caderno de projeto, pesquisa, slides, carenagem impressa em 3D e registro das etapas.</p>
+              </div>
+            </li>
+            <li>
+              <img src="assets/img/equipe-felipe.webp" alt="" width="360" height="360" loading="lazy">
+              <div>
+                <h3>Felipe Ferreira</h3>
+                <p class="funcao">Documentação e design</p>
+                <p>Modelagem 3D do chassi e da carenagem no SolidWorks, slides, pitch, identidade visual e banner.</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="rodape">
-    <p>DOORS, Projeto Integrador de Engenharia da Computação do Centro Universitário Senac, 2026.</p>
-    <a href="dashboard.html">Painel ao vivo</a>
+    <div class="rodape-grade">
+      <div class="rodape-marca">
+        <a href="index.html" class="marca" aria-label="DOORS, início">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="9" y="14" width="14" height="14" rx="3" fill="currentColor"/><path d="M8 10a11 11 0 0 1 16 0M11.5 6.5a16 16 0 0 1 9 0" stroke="var(--eco)" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+          DOORS
+        </a>
+        <p>Robô autônomo desviador de obstáculos. Projeto Integrador de Engenharia da Computação do Centro Universitário Senac, Fundamentos Tecnológicos II, 2026.</p>
+      </div>
+      <nav aria-label="Projeto">
+        <h2>Projeto</h2>
+        <ul>
+          <li><a href="#como-decide">Como ele decide</a></li>
+          <li><a href="#construcao">Construção</a></li>
+          <li><a href="#hardware">Hardware e custos</a></li>
+          <li><a href="#cronograma">Cronograma</a></li>
+          <li><a href="#equipe">Equipe</a></li>
+        </ul>
+      </nav>
+      <nav aria-label="Materiais">
+        <h2>Materiais</h2>
+        <ul>
+          <li><a href="dashboard.html">Painel ao vivo</a></li>
+          <li><a href="assets/doc/caderno-de-projeto-doors.pdf" class="link-caderno" target="_blank" rel="noopener">Caderno de projeto (PDF)</a></li>
+          <li><a href="https://www.youtube.com/watch?v=mg1YTCoxSbE" class="link-video" target="_blank" rel="noopener">Pitch no YouTube</a></li>
+          <li><a href="https://github.com/amquaresma/robo-desviador-de-obstaculos-doors-pi" class="link-repo" target="_blank" rel="noopener">Código no GitHub</a></li>
+        </ul>
+      </nav>
+      <div class="rodape-autor">
+        <h2>Site e software por</h2>
+        <p class="autor-nome">Matheus Quaresma</p>
+        <ul class="sociais">
+          <li><a href="https://github.com/amquaresma" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+            GitHub
+          </a></li>
+          <li><a href="https://www.linkedin.com/in/matheus-quaresma-/" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.34V9h3.42v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>
+            LinkedIn
+          </a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="rodape-fim">© 2026 Equipe DOORS. Código sob licença MIT.</p>
   </footer>
 
   <script src="assets/config.js"></script>

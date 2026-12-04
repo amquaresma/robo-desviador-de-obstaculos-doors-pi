@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from .db import fetch_all, fetch_one, pool
 from .schemas import EventIn, SessionFinish, SessionIn, TelemetryIn
@@ -202,3 +204,13 @@ def post_event(e: EventIn):
         """,
         (e.session_id, e.robot_id, e.event_type, e.description),
     )
+
+
+# ---------------------------------------------------------------------------
+# Site: a propria API serve a pasta dashboard/ na raiz, entao o site e o painel
+# ficam no mesmo endereco da API (sem precisar de outro servidor).
+# Fica por ultimo para nao esconder as rotas acima.
+# ---------------------------------------------------------------------------
+SITE = Path(__file__).resolve().parents[2] / "dashboard"
+if SITE.is_dir():
+    app.mount("/", StaticFiles(directory=SITE, html=True), name="site")

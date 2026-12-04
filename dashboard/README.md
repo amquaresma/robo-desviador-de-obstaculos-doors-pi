@@ -45,8 +45,10 @@ Abra http://localhost:5500. Para o painel ao vivo, a API precisa estar rodando (
 
 ## Publicação
 
-O site é publicado no **GitHub Pages** direto da branch `main`. Para ativar, uma vez só: **Settings → Pages → Build and deployment → Deploy from a branch → `main` / `(root)` → Save**.
+**Vercel (usado no projeto):** importe o repositório no Vercel com **Root Directory = `dashboard`** e **Application Preset = Other**, sem comando de build. Cada `git push` na `main` publica de novo.
 
-Endereço: `https://amquaresma.github.io/robo-desviador-de-obstaculos-doors-pi/dashboard/`
+**Pela própria API:** a FastAPI também serve esta pasta na raiz. Com o uvicorn rodando e a porta 8000 pública, o site abre em `https://SEU-CODESPACE-8000.app.github.dev/`. O `config.js` detecta isso e usa o mesmo endereço para a API.
 
-O arquivo `.nojekyll` na raiz faz o GitHub servir os arquivos como estão. O site é estático; os dados ao vivo vêm da API. Com a API desligada, o painel mostra o aviso e oferece o modo demonstração.
+**GitHub Pages (alternativa):** **Settings → Pages → Deploy from a branch → `main` / `(root)`**; o site fica em `/dashboard/`. O `.nojekyll` na raiz faz o GitHub servir os arquivos como estão.
+
+O site é estático; os dados ao vivo vêm da API. Com a API desligada, o painel mostra um aviso e oferece o modo demonstração.

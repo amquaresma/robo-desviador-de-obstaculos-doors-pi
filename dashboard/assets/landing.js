@@ -6,9 +6,10 @@
   // ---------------------------------------------------------------------------
   // Links vindos da configuração
   // ---------------------------------------------------------------------------
-  if (cfg.CADERNO_URL) $("caderno-link").href = cfg.CADERNO_URL;
-  if (cfg.REPO_URL) $("repo-link").href = cfg.REPO_URL;
   const videoId = cfg.VIDEO_ID || "mg1YTCoxSbE";
+  if (cfg.CADERNO_URL) document.querySelectorAll("#caderno-link, .link-caderno").forEach((a) => { a.href = cfg.CADERNO_URL; });
+  if (cfg.REPO_URL) document.querySelectorAll("#repo-link, .link-repo").forEach((a) => { a.href = cfg.REPO_URL; });
+  document.querySelectorAll(".link-video").forEach((a) => { a.href = `https://www.youtube.com/watch?v=${videoId}`; });
   $("video-link").href = `https://www.youtube.com/watch?v=${videoId}`;
   $("video-miniatura").src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
